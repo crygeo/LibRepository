@@ -52,7 +52,7 @@
                             </ToggleButton.Style>
                             <TextBlock Text="{TemplateBinding SelectedEmoji}"
                                        FontFamily="Segoe UI Emoji"
-                                       FontSize="20"
+                                       FontSize="22"
                                        VerticalAlignment="Center"
                                        HorizontalAlignment="Center"/>
                         </ToggleButton>
