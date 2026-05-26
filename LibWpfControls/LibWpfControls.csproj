@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWpf>true</UseWpf>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>LibWpfControls</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Exclude the one-time generator tool from this library's compilation -->
+    <Compile Remove="tools/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="VirtualizingWrapPanel" Version="2.3.1" />
+  </ItemGroup>
+
+</Project>
