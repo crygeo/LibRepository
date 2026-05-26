@@ -11,14 +11,19 @@ public static class EventEmbedHelper
 {
     private const uint ColorCyan = 0x00B4D8;
 
-    public static Embed Build(GuildEvent ev, IEnumerable<EventParticipant> participants)
+    public static Embed Build(
+        GuildEvent ev,
+        IEnumerable<EventParticipant> participants,
+        DiscordInteractionMode mode = DiscordInteractionMode.Buttons)
     {
         var participantList = participants.ToList();
 
         var builder = new EmbedBuilder()
             .WithTitle($"📅  {ev.Name}")
             .WithColor(new Color(ColorCyan))
-            .WithFooter("Usa los botones o reacciona con el emoji de tu rol");
+            .WithFooter(mode == DiscordInteractionMode.Buttons
+                ? "Usa los botones para inscribirte"
+                : "Reacciona con el emoji de tu rol para inscribirte");
 
         if (!string.IsNullOrWhiteSpace(ev.Description))
             builder.WithDescription(ev.Description);

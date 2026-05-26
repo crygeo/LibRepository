@@ -22,6 +22,11 @@ public sealed class DiscordBotService : IAsyncDisposable
     private bool _running;
     private bool _ready;
 
+    /// <summary>
+    /// Modo de interacción activo. Debe establecerse ANTES de llamar a <see cref="StartAsync"/>.
+    /// </summary>
+    public DiscordInteractionMode InteractionMode { get; set; } = DiscordInteractionMode.Buttons;
+
     /// <summary>Disparado cuando la participación de un evento cambia (para refrescar la UI).</summary>
     public event Action<int>? ParticipationChanged;   // arg = EventId
 
@@ -67,9 +72,15 @@ public sealed class DiscordBotService : IAsyncDisposable
             Ready?.Invoke();
             return Task.CompletedTask;
         };
-        _client.ReactionAdded      += OnReactionAdded;
-        _client.ReactionRemoved    += OnReactionRemoved;
-        _client.InteractionCreated += OnInteractionCreated;
+        if (InteractionMode == DiscordInteractionMode.Reactions)
+        {
+            _client.ReactionAdded   += OnReactionAdded;
+            _client.ReactionRemoved += OnReactionRemoved;
+        }
+        else // Buttons
+        {
+            _client.InteractionCreated += OnInteractionCreated;
+        }
 
         await _client.LoginAsync(TokenType.Bot, token.Trim());
         await _client.StartAsync();
@@ -132,18 +143,27 @@ public sealed class DiscordBotService : IAsyncDisposable
             .Where(p => p.EventId == ev.Id)
             .ToListAsync();
 
-        var embed      = EventEmbedHelper.Build(ev, participants);
-        var components = EventEmbedHelper.BuildComponents(ev, participants);
-        var message    = await channel.SendMessageAsync(
-            text:       "@everyone",
-            embed:      embed,
-            components: components);
+        var embed = EventEmbedHelper.Build(ev, participants, InteractionMode);
 
-        // Añadir reacciones por cada emoji de build único
-        foreach (var emoji in EventEmbedHelper.GetSlotEmojis(ev))
+        IUserMessage message;
+        if (InteractionMode == DiscordInteractionMode.Buttons)
         {
-            try { await message.AddReactionAsync(new Emoji(emoji)); }
-            catch { /* emoji no válido en Discord, ignorar */ }
+            var components = EventEmbedHelper.BuildComponents(ev, participants);
+            message = await channel.SendMessageAsync(
+                text:       "@everyone",
+                embed:      embed,
+                components: components);
+        }
+        else
+        {
+            message = await channel.SendMessageAsync(text: "@everyone", embed: embed);
+
+            // Añadir reacciones por cada emoji de build único
+            foreach (var emoji in EventEmbedHelper.GetSlotEmojis(ev))
+            {
+                try { await message.AddReactionAsync(new Emoji(emoji)); }
+                catch { /* emoji no válido en Discord, ignorar */ }
+            }
         }
 
         // Persistir IDs
@@ -451,8 +471,9 @@ public sealed class DiscordBotService : IAsyncDisposable
 
         await msg.ModifyAsync(p =>
         {
-            p.Embed      = EventEmbedHelper.Build(ev, participants);
-            p.Components = EventEmbedHelper.BuildComponents(ev, participants);
+            p.Embed = EventEmbedHelper.Build(ev, participants, InteractionMode);
+            if (InteractionMode == DiscordInteractionMode.Buttons)
+                p.Components = EventEmbedHelper.BuildComponents(ev, participants);
         });
     }
 
