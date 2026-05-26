@@ -246,7 +246,10 @@ public sealed class DiscordBotService : IAsyncDisposable
             .FirstOrDefaultAsync(e => e.Id == eventId);
 
         if (ev is null || !ev.IsPublished)
+        {
+            await component.FollowupAsync("Este evento ya no está activo.", ephemeral: true);
             return;
+        }
 
         var slot = ev.BuildGroup?.Slots.FirstOrDefault(s => s.Id == slotId);
         if (slot is null)
@@ -308,7 +311,10 @@ public sealed class DiscordBotService : IAsyncDisposable
             .FirstOrDefaultAsync(e => e.Id == eventId);
 
         if (ev is null || !ev.IsPublished)
+        {
+            await component.FollowupAsync("Este evento ya no está activo.", ephemeral: true);
             return;
+        }
 
         var existing = await db.EventParticipants
             .FirstOrDefaultAsync(p => p.EventId      == eventId
