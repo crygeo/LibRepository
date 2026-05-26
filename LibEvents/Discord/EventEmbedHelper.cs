@@ -66,8 +66,10 @@ public static class EventEmbedHelper
 
         if (ev.BuildGroup?.Slots is { Count: > 0 } slots)
         {
-            foreach (var slot in slots.OrderBy(s => s.SortOrder))
+            var orderedSlots = slots.OrderBy(s => s.SortOrder).ToList();
+            for (var i = 0; i < orderedSlots.Count; i++)
             {
+                var slot   = orderedSlots[i];
                 var count  = participantList.Count(p => p.BuildId == slot.BuildId);
                 var isFull = count >= slot.Quantity;
 
@@ -76,15 +78,25 @@ public static class EventEmbedHelper
                     customId: $"slot:join:{ev.Id}:{slot.Id}",
                     style:    ButtonStyle.Secondary,
                     disabled: isFull,
-                    row:      0);
+                    row:      i / 4);          // 4 slots per row, room left for ✖
             }
-        }
 
-        cb.WithButton(
-            label:    "✖",
-            customId: $"slot:leave:{ev.Id}",
-            style:    ButtonStyle.Danger,
-            row:      0);
+            // Leave button goes in the same row as the last slot batch.
+            var leaveRow = (orderedSlots.Count - 1) / 4;
+            cb.WithButton(
+                label:    "✖",
+                customId: $"slot:leave:{ev.Id}",
+                style:    ButtonStyle.Danger,
+                row:      leaveRow);
+        }
+        else
+        {
+            cb.WithButton(
+                label:    "✖",
+                customId: $"slot:leave:{ev.Id}",
+                style:    ButtonStyle.Danger,
+                row:      0);
+        }
 
         return cb.Build();
     }

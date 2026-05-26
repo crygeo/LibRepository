@@ -98,4 +98,19 @@ public class EventEmbedHelperTests
         Assert.Single(buttons);
         Assert.Equal("slot:leave:5", buttons[0].CustomId);
     }
+
+    [Fact]
+    public void BuildComponents_NullBuildIdParticipant_DoesNotCountTowardCapacity()
+    {
+        // A participant with BuildId = null (generic interest) must not fill any slot.
+        var ev = MakeEvent(1, (1, 10, "🗡️", 1));
+        var participants = new List<EventParticipant>
+        {
+            new() { EventId = 1, BuildId = null, DiscordUserId = 999 },
+        };
+
+        var buttons = GetButtons(EventEmbedHelper.BuildComponents(ev, participants));
+
+        Assert.False(buttons[0].IsDisabled); // 🗡️ capacity = 1, null participant doesn't count
+    }
 }
