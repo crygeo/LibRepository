@@ -1,0 +1,102 @@
+using Discord;
+using LibEvents.Entities;
+
+namespace LibEvents.Discord;
+
+/// <summary>
+/// Construye el <see cref="Embed"/> de Discord para un <see cref="GuildEvent"/>.
+/// Separado de <see cref="DiscordBotService"/> para poder testearlo sin cliente real.
+/// </summary>
+public static class EventEmbedHelper
+{
+    private const uint ColorCyan = 0x00B4D8;
+
+    public static Embed Build(GuildEvent ev, IEnumerable<EventParticipant> participants)
+    {
+        var participantList = participants.ToList();
+
+        var builder = new EmbedBuilder()
+            .WithTitle($"📅  {ev.Name}")
+            .WithColor(new Color(ColorCyan))
+            .WithFooter("Usa los botones o reacciona con el emoji de tu rol");
+
+        if (!string.IsNullOrWhiteSpace(ev.Description))
+            builder.WithDescription(ev.Description);
+
+        // Fecha/hora
+        if (ev.ScheduledAt is { } dt)
+        {
+            var unix = new DateTimeOffset(dt, TimeSpan.Zero).ToUnixTimeSeconds();
+            builder.AddField("🕐  Hora (UTC)", $"<t:{unix}:F>", inline: false);
+        }
+
+        // Composición con conteo de confirmados
+        if (ev.BuildGroup?.Slots is { Count: > 0 } slots)
+        {
+            var lines = slots
+                .OrderBy(s => s.SortOrder)
+                .Select(s =>
+                {
+                    var members   = participantList.Where(p => p.BuildId == s.BuildId).ToList();
+                    var emoji     = s.Emoji ?? "▪️";
+                    var name      = s.Build?.Name ?? "—";
+                    var names     = members.Count > 0
+                        ? "  —  " + string.Join(", ", members.Select(p => "@" + p.DiscordUsername))
+                        : "";
+                    return $"{emoji}  **{name}**  —  {members.Count}/{s.Quantity}{names}";
+                });
+
+            builder.AddField("⚔️  Composición", string.Join("\n", lines), inline: false);
+        }
+
+        return builder.Build();
+    }
+
+    /// <summary>
+    /// Construye el <see cref="MessageComponent"/> con botones de slot para el evento.
+    /// Los botones de slot se deshabilitan cuando el slot llega a su capacidad máxima.
+    /// El botón ✖ (leave) siempre está habilitado.
+    /// </summary>
+    public static MessageComponent BuildComponents(
+        GuildEvent ev,
+        IEnumerable<EventParticipant> participants)
+    {
+        var participantList = participants.ToList();
+        var cb              = new ComponentBuilder();
+
+        if (ev.BuildGroup?.Slots is { Count: > 0 } slots)
+        {
+            foreach (var slot in slots.OrderBy(s => s.SortOrder))
+            {
+                var count  = participantList.Count(p => p.BuildId == slot.BuildId);
+                var isFull = count >= slot.Quantity;
+
+                cb.WithButton(
+                    label:    slot.Emoji ?? "▪️",
+                    customId: $"slot:join:{ev.Id}:{slot.Id}",
+                    style:    ButtonStyle.Secondary,
+                    disabled: isFull,
+                    row:      0);
+            }
+        }
+
+        cb.WithButton(
+            label:    "✖",
+            customId: $"slot:leave:{ev.Id}",
+            style:    ButtonStyle.Danger,
+            row:      0);
+
+        return cb.Build();
+    }
+
+    /// <summary>
+    /// Devuelve los emojis únicos (unicode) de los builds del evento,
+    /// para añadirlos como reacciones al mensaje.
+    /// </summary>
+    public static IEnumerable<string> GetSlotEmojis(GuildEvent ev)
+        => ev.BuildGroup?.Slots
+               .Where(s => !string.IsNullOrWhiteSpace(s.Emoji))
+               .Select(s => s.Emoji!)
+               .Distinct()
+           ?? [];
+}
