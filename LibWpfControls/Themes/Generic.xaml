@@ -1,4 +1,235 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- EmojiPicker default template — added in Task 7 -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:LibWpfControls.EmojiPicker"
+    xmlns:vwp="clr-namespace:WpfToolkit.Controls;assembly=VirtualizingWrapPanel">
+
+    <Style TargetType="{x:Type local:EmojiPicker}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:EmojiPicker}">
+                    <Grid>
+
+                        <!-- ── Toggle button ──────────────────────────────────────── -->
+                        <ToggleButton x:Name="PART_Toggle"
+                                      Width="36" Height="36"
+                                      IsChecked="{Binding IsOpen,
+                                                  RelativeSource={RelativeSource TemplatedParent},
+                                                  Mode=TwoWay}">
+                            <ToggleButton.Style>
+                                <!-- BasedOn="{x:Null}" prevents MD implicit styles from
+                                     overriding our minimal toggle button chrome. -->
+                                <Style TargetType="ToggleButton" BasedOn="{x:Null}">
+                                    <Setter Property="Cursor"          Value="Hand"/>
+                                    <Setter Property="Background"      Value="Transparent"/>
+                                    <Setter Property="BorderBrush"     Value="{x:Static SystemColors.ControlDarkBrush}"/>
+                                    <Setter Property="BorderThickness" Value="1"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border x:Name="Bd"
+                                                        Background="{TemplateBinding Background}"
+                                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                                        CornerRadius="4">
+                                                    <ContentPresenter HorizontalAlignment="Center"
+                                                                      VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Bd" Property="BorderBrush"
+                                                                Value="{x:Static SystemColors.ActiveBorderBrush}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background"
+                                                                Value="{x:Static SystemColors.ControlBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ToggleButton.Style>
+                            <TextBlock Text="{TemplateBinding SelectedEmoji}"
+                                       FontFamily="Segoe UI Emoji"
+                                       FontSize="20"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Center"/>
+                        </ToggleButton>
+
+                        <!-- ── Popup ──────────────────────────────────────────────── -->
+                        <Popup x:Name="PART_Popup"
+                               AllowsTransparency="True"
+                               StaysOpen="False"
+                               Placement="{TemplateBinding PopupPlacement}"
+                               PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                            <Border ClipToBounds="True"
+                                    SnapsToDevicePixels="True"
+                                    Background="{x:Static SystemColors.WindowBrush}"
+                                    BorderBrush="{x:Static SystemColors.ActiveBorderBrush}"
+                                    BorderThickness="1"
+                                    MinWidth="280"  MaxWidth="420"
+                                    MinHeight="240" MaxHeight="420"
+                                    Width="{TemplateBinding PopupWidth}"
+                                    Height="{TemplateBinding PopupHeight}">
+                                <Border.Resources>
+                                    <!-- Neutral styles — override aggressive implicit theme styles
+                                         (e.g. MaterialDesignThemes) within this popup scope. -->
+                                    <Style TargetType="TextBox" BasedOn="{x:Null}">
+                                        <Setter Property="Padding"         Value="4 3"/>
+                                        <Setter Property="BorderThickness" Value="1"/>
+                                        <Setter Property="BorderBrush"     Value="{x:Static SystemColors.ControlDarkBrush}"/>
+                                        <Setter Property="Background"      Value="{x:Static SystemColors.WindowBrush}"/>
+                                        <Setter Property="Foreground"      Value="{x:Static SystemColors.ControlTextBrush}"/>
+                                    </Style>
+                                    <Style TargetType="ListBox" BasedOn="{x:Null}">
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Setter Property="Background"      Value="Transparent"/>
+                                        <Setter Property="Padding"         Value="0"/>
+                                        <Setter Property="Foreground"      Value="{x:Static SystemColors.ControlTextBrush}"/>
+                                    </Style>
+                                    <Style TargetType="ScrollBar"   BasedOn="{x:Null}"/>
+                                    <Style TargetType="ScrollViewer" BasedOn="{x:Null}">
+                                        <Setter Property="HorizontalScrollBarVisibility" Value="Hidden"/>
+                                        <Setter Property="VerticalScrollBarVisibility"   Value="Auto"/>
+                                    </Style>
+                                </Border.Resources>
+
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Row 0: Search box -->
+                                    <TextBox x:Name="PART_SearchBox"
+                                             Grid.Row="0"
+                                             Margin="6 6 6 3"/>
+
+                                    <!-- Row 1: Category tabs (ListBox with horizontal layout) -->
+                                    <ListBox Grid.Row="1"
+                                             ItemsSource="{TemplateBinding Categories}"
+                                             SelectedItem="{Binding SelectedCategory,
+                                                            RelativeSource={RelativeSource TemplatedParent},
+                                                            Mode=TwoWay}"
+                                             Margin="3 0 3 3"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                             ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal"/>
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem" BasedOn="{x:Null}">
+                                                <Setter Property="Padding"   Value="6 3"/>
+                                                <Setter Property="Margin"    Value="1 0"/>
+                                                <Setter Property="FontSize"  Value="10"/>
+                                                <Setter Property="Cursor"    Value="Hand"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <Border x:Name="Bd"
+                                                                    Background="Transparent"
+                                                                    BorderThickness="0 0 0 2"
+                                                                    BorderBrush="Transparent"
+                                                                    Padding="{TemplateBinding Padding}">
+                                                                <ContentPresenter/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsSelected" Value="True">
+                                                                    <Setter TargetName="Bd" Property="BorderBrush"
+                                                                            Value="{x:Static SystemColors.ActiveBorderBrush}"/>
+                                                                    <Setter TargetName="Bd" Property="Background"
+                                                                            Value="{x:Static SystemColors.ControlBrush}"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background"
+                                                                            Value="{x:Static SystemColors.ControlBrush}"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding}"
+                                                           FontSize="10"/>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+
+                                    <!-- Row 2: Emoji grid with virtualizing wrap panel -->
+                                    <ListBox x:Name="PART_EmojiList"
+                                             Grid.Row="2"
+                                             Margin="3 0 3 3"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                             VirtualizingPanel.IsVirtualizing="True"
+                                             VirtualizingPanel.VirtualizationMode="Recycling">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <!-- ItemWidth/ItemHeight match ItemSize DP default (36).
+                                                     Deep DataTemplate bindings via RelativeSource AncestorType
+                                                     do not cross the Popup's HwndSource visual tree boundary.
+                                                     Override EmojiSize / ItemSize via a custom ControlTemplate. -->
+                                                <vwp:VirtualizingWrapPanel
+                                                    Orientation="Horizontal"
+                                                    ItemSize="36,36"/>
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem" BasedOn="{x:Null}">
+                                                <Setter Property="Padding" Value="0"/>
+                                                <Setter Property="Margin"  Value="0"/>
+                                                <Setter Property="Width"   Value="36"/>
+                                                <Setter Property="Height"  Value="36"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                                <Setter Property="VerticalContentAlignment"   Value="Center"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <Border x:Name="Bd"
+                                                                    Background="Transparent"
+                                                                    CornerRadius="4">
+                                                                <ContentPresenter
+                                                                    HorizontalAlignment="Center"
+                                                                    VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bd" Property="Background"
+                                                                            Value="{x:Static SystemColors.ControlBrush}"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type local:EmojiItem}">
+                                                <!-- FontSize matches EmojiSize DP default (22). -->
+                                                <TextBlock Text="{Binding Value}"
+                                                           FontFamily="Segoe UI Emoji"
+                                                           FontSize="22"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"
+                                                           ToolTip="{Binding Name}"/>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+
+                                </Grid>
+                            </Border>
+                        </Popup>
+
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
 </ResourceDictionary>
