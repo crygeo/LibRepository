@@ -67,8 +67,9 @@ public sealed class DiscordBotService : IAsyncDisposable
             Ready?.Invoke();
             return Task.CompletedTask;
         };
-        _client.ReactionAdded   += OnReactionAdded;
-        _client.ReactionRemoved += OnReactionRemoved;
+        _client.ReactionAdded      += OnReactionAdded;
+        _client.ReactionRemoved    += OnReactionRemoved;
+        _client.InteractionCreated += OnInteractionCreated;
 
         await _client.LoginAsync(TokenType.Bot, token.Trim());
         await _client.StartAsync();
@@ -81,8 +82,9 @@ public sealed class DiscordBotService : IAsyncDisposable
         if (_client is null) return;
         _running = false;
         _ready   = false;
-        _client.ReactionAdded   -= OnReactionAdded;
-        _client.ReactionRemoved -= OnReactionRemoved;
+        _client.ReactionAdded      -= OnReactionAdded;
+        _client.ReactionRemoved    -= OnReactionRemoved;
+        _client.InteractionCreated -= OnInteractionCreated;
         await _client.StopAsync();
         await _client.DisposeAsync();
         _client = null;
@@ -130,8 +132,12 @@ public sealed class DiscordBotService : IAsyncDisposable
             .Where(p => p.EventId == ev.Id)
             .ToListAsync();
 
-        var embed   = EventEmbedHelper.Build(ev, participants);
-        var message = await channel.SendMessageAsync(text: "@everyone", embed: embed);
+        var embed      = EventEmbedHelper.Build(ev, participants);
+        var components = EventEmbedHelper.BuildComponents(ev, participants);
+        var message    = await channel.SendMessageAsync(
+            text:       "@everyone",
+            embed:      embed,
+            components: components);
 
         // Añadir reacciones por cada emoji de build único
         foreach (var emoji in EventEmbedHelper.GetSlotEmojis(ev))
@@ -197,6 +203,130 @@ public sealed class DiscordBotService : IAsyncDisposable
         if (!_running) return;
         if (reaction.UserId == _client!.CurrentUser.Id) return;
         await HandleReaction(reaction, added: false);
+    }
+
+    private async Task OnInteractionCreated(SocketInteraction interaction)
+    {
+        if (!_running) return;
+        if (interaction is not SocketMessageComponent component) return;
+
+        // Discord requires acknowledgement within 3 seconds.
+        await component.DeferAsync(ephemeral: true);
+
+        var parts = component.Data.CustomId.Split(':');
+        if (parts.Length < 3) return;
+
+        await using var db = await _factory.CreateDbContextAsync();
+
+        switch ($"{parts[0]}:{parts[1]}")
+        {
+            case "slot:join" when parts.Length == 4
+                               && int.TryParse(parts[2], out var joinEventId)
+                               && int.TryParse(parts[3], out var joinSlotId):
+                await HandleButtonJoinAsync(component, db, joinEventId, joinSlotId);
+                break;
+
+            case "slot:leave" when parts.Length == 3
+                                && int.TryParse(parts[2], out var leaveEventId):
+                await HandleButtonLeaveAsync(component, db, leaveEventId);
+                break;
+        }
+    }
+
+    private async Task HandleButtonJoinAsync(
+        SocketMessageComponent component,
+        EventsDbContext        db,
+        int                    eventId,
+        int                    slotId)
+    {
+        var ev = await db.GuildEvents
+            .Include(e => e.BuildGroup)
+                .ThenInclude(g => g!.Slots)
+                    .ThenInclude(s => s.Build)
+            .FirstOrDefaultAsync(e => e.Id == eventId);
+
+        if (ev is null || !ev.IsPublished)
+            return;
+
+        var slot = ev.BuildGroup?.Slots.FirstOrDefault(s => s.Id == slotId);
+        if (slot is null)
+        {
+            await component.FollowupAsync("Este slot ya no existe.", ephemeral: true);
+            return;
+        }
+
+        var participants = await db.EventParticipants
+            .Where(p => p.EventId == eventId)
+            .ToListAsync();
+
+        var existing = participants.FirstOrDefault(p => p.DiscordUserId == component.User.Id);
+
+        // Already in this exact slot — nothing to do.
+        if (existing?.BuildId == slot.BuildId)
+        {
+            await component.FollowupAsync("Ya estás inscrito en este rol.", ephemeral: true);
+            return;
+        }
+
+        // Capacity check (re-verified server-side regardless of button state).
+        var occupiedCount = participants.Count(p => p.BuildId == slot.BuildId);
+        if (occupiedCount >= slot.Quantity)
+        {
+            await component.FollowupAsync("Este rol ya está lleno.", ephemeral: true);
+            return;
+        }
+
+        // Remove previous role if switching.
+        if (existing is not null)
+            db.EventParticipants.Remove(existing);
+
+        db.EventParticipants.Add(new EventParticipant
+        {
+            EventId         = eventId,
+            DiscordUserId   = component.User.Id,
+            DiscordUsername = component.User.Username,
+            BuildId         = slot.BuildId,
+            JoinedAt        = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync();
+
+        await RefreshEmbedAsync(ev, db);
+        ParticipationChanged?.Invoke(ev.Id);
+
+        await component.FollowupAsync($"Te has inscrito como {slot.Emoji ?? "▪️"} ✅", ephemeral: true);
+    }
+
+    private async Task HandleButtonLeaveAsync(
+        SocketMessageComponent component,
+        EventsDbContext        db,
+        int                    eventId)
+    {
+        var ev = await db.GuildEvents
+            .Include(e => e.BuildGroup)
+                .ThenInclude(g => g!.Slots)
+                    .ThenInclude(s => s.Build)
+            .FirstOrDefaultAsync(e => e.Id == eventId);
+
+        if (ev is null || !ev.IsPublished)
+            return;
+
+        var existing = await db.EventParticipants
+            .FirstOrDefaultAsync(p => p.EventId      == eventId
+                                   && p.DiscordUserId == component.User.Id);
+
+        if (existing is null)
+        {
+            await component.FollowupAsync("No estás inscrito en este evento.", ephemeral: true);
+            return;
+        }
+
+        db.EventParticipants.Remove(existing);
+        await db.SaveChangesAsync();
+
+        await RefreshEmbedAsync(ev, db);
+        ParticipationChanged?.Invoke(ev.Id);
+
+        await component.FollowupAsync("Te has dado de baja del evento.", ephemeral: true);
     }
 
     private async Task HandleReaction(SocketReaction reaction, bool added)
@@ -313,7 +443,11 @@ public sealed class DiscordBotService : IAsyncDisposable
         if (await _client!.GetChannelAsync(ev.DiscordChannelId.Value) is not ITextChannel ch) return;
         if (await ch.GetMessageAsync(ev.DiscordMessageId.Value) is not IUserMessage msg) return;
 
-        await msg.ModifyAsync(p => p.Embed = EventEmbedHelper.Build(ev, participants));
+        await msg.ModifyAsync(p =>
+        {
+            p.Embed      = EventEmbedHelper.Build(ev, participants);
+            p.Components = EventEmbedHelper.BuildComponents(ev, participants);
+        });
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
