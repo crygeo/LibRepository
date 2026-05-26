@@ -318,7 +318,7 @@ public class EmojiPicker : Control
     {
         if (_emojiList!.SelectedItem is EmojiItem item)
         {
-            SelectedEmoji = item.Value;
+            SetCurrentValue(SelectedEmojiProperty, item.Value);
             SetCurrentValue(IsOpenProperty, false);
             _emojiList.SelectedItem = null; // reset so same emoji can be picked again
         }
