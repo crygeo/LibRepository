@@ -19,6 +19,15 @@ public static class EmojiService
 
     // ── Public API ────────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// Call once at app startup (background thread) to pre-build all lazy caches.
+    /// </summary>
+    public static void Warmup() => Task.Run(() =>
+    {
+        _ = ByCategory;   // triggers _catalog + _byCategory
+        Search("a");      // triggers _index
+    });
+
     public static IReadOnlyList<EmojiItem> All => _catalog.Value;
 
     public static IReadOnlyDictionary<EmojiCategory, IReadOnlyList<EmojiItem>> ByCategory
