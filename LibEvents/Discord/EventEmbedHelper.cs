@@ -4,12 +4,25 @@ using LibEvents.Entities;
 namespace LibEvents.Discord;
 
 /// <summary>
-/// Construye el <see cref="Embed"/> de Discord para un <see cref="GuildEvent"/>.
-/// Separado de <see cref="DiscordBotService"/> para poder testearlo sin cliente real.
+/// Construye embeds y componentes de Discord para eventos.
+/// Separado del bot service para facilitar testing y reutilización.
 /// </summary>
 public static class EventEmbedHelper
 {
-    private const uint ColorCyan = 0x00B4D8;
+    // ─────────────────────────────────────────────────────────────
+    // Colors
+    // ─────────────────────────────────────────────────────────────
+
+    private const uint ColorBlue   = 0x00B4D8;
+    private const uint ColorYellow = 0xF1C40F;
+    private const uint ColorGreen  = 0x2ECC71;
+    private const uint ColorOrange = 0xE67E22;
+    private const uint ColorRed    = 0xE74C3C;
+    private const uint ColorGray   = 0x95A5A6;
+
+    // ─────────────────────────────────────────────────────────────
+    // Public API
+    // ─────────────────────────────────────────────────────────────
 
     public static Embed Build(
         GuildEvent ev,
@@ -19,108 +32,202 @@ public static class EventEmbedHelper
         var participantList = participants.ToList();
 
         var builder = new EmbedBuilder()
-            .WithTitle($"📅  {ev.Name}")
-            .WithColor(new Color(ColorCyan))
-            .WithFooter(mode == DiscordInteractionMode.Buttons
-                ? "Usa los botones para inscribirte"
-                : "Reacciona con el emoji de tu rol para inscribirte");
+            .WithTitle($"📅 {ev.Name}")
+            .WithColor(GetEventColor(ev))
+            .WithCurrentTimestamp()
+            .WithFooter(
+                mode == DiscordInteractionMode.Buttons
+                    ? "🎮 Usa los botones para inscribirte"
+                    : "🎮 Reacciona con el emoji de tu rol");
 
+        // Descripción
         if (!string.IsNullOrWhiteSpace(ev.Description))
-            builder.WithDescription(ev.Description);
-
-        // Fecha/hora
-        if (ev.ScheduledAt is { } dt)
         {
-            var utc = DateTime.SpecifyKind(dt, DateTimeKind.Utc);
-            var unix = new DateTimeOffset(utc).ToUnixTimeSeconds();
-
-            builder.AddField(
-                "🕐 Hora del evento",
-                $"🌍 **Albion (UTC):** `{utc:HH:mm}`\n" +
-                $"👤 **Tu hora local:** <t:{unix}:F>\n" +
-                $"⏳ <t:{unix}:R>",
-                inline: false);
+            builder.WithDescription(
+                $"{ev.Description}\n" +
+                "━━━━━━━━━━━━━━━━━━");
         }
 
-        // Composición con conteo de confirmados
-        if (ev.BuildGroup?.Slots is { Count: > 0 } slots)
-        {
-            var lines = slots
-                .OrderBy(s => s.SortOrder)
-                .Select(s =>
-                {
-                    var members   = participantList.Where(p => p.BuildId == s.BuildId).ToList();
-                    var emoji     = s.Emoji ?? "▪️";
-                    var name      = s.Build?.Name ?? "—";
-                    var names     = members.Count > 0
-                        ? "  —  " + string.Join(", ", members.Select(p => $"<@{p.DiscordUserId}>"))
-                        : "";
-                    return $"{emoji}  **{name}**  —  {members.Count}/{s.Quantity}{names}";
-                });
-
-            builder.AddField("⚔️  Composición", string.Join("\n", lines), inline: false);
-        }
+        AddStatusField(builder, ev);
+        AddScheduleField(builder, ev);
+        AddCompositionField(builder, ev, participantList);
 
         return builder.Build();
     }
 
     /// <summary>
-    /// Construye el <see cref="MessageComponent"/> con botones de slot para el evento.
-    /// Los botones de slot se deshabilitan cuando el slot llega a su capacidad máxima.
-    /// El botón ✖ (leave) siempre está habilitado.
+    /// Construye botones de inscripción.
+    /// Los slots llenos se deshabilitan.
+    /// El botón leave siempre permanece activo.
     /// </summary>
     public static MessageComponent BuildComponents(
         GuildEvent ev,
         IEnumerable<EventParticipant> participants)
     {
         var participantList = participants.ToList();
-        var cb              = new ComponentBuilder();
+        var cb = new ComponentBuilder();
 
         if (ev.BuildGroup?.Slots is { Count: > 0 } slots)
         {
-            var orderedSlots = slots.OrderBy(s => s.SortOrder).ToList();
+            var orderedSlots = slots
+                .OrderBy(s => s.SortOrder)
+                .ToList();
+
             for (var i = 0; i < orderedSlots.Count; i++)
             {
-                var slot   = orderedSlots[i];
-                var count  = participantList.Count(p => p.BuildId == slot.BuildId);
+                var slot = orderedSlots[i];
+
+                var count = participantList.Count(
+                    p => p.BuildId == slot.BuildId);
+
                 var isFull = count >= slot.Quantity;
 
                 cb.WithButton(
-                    label:    slot.Emoji ?? "▪️",
+                    label: slot.Emoji ?? "▪️",
                     customId: $"slot:join:{ev.Id}:{slot.Id}",
-                    style:    ButtonStyle.Secondary,
+                    style: ButtonStyle.Secondary,
                     disabled: isFull,
-                    row:      i / 4);          // 4 slots per row, room left for ✖
+                    row: i / 4);
             }
 
-            // Leave button goes in the same row as the last slot batch.
             var leaveRow = (orderedSlots.Count - 1) / 4;
+
             cb.WithButton(
-                label:    "✖",
+                label: "✖",
                 customId: $"slot:leave:{ev.Id}",
-                style:    ButtonStyle.Danger,
-                row:      leaveRow);
+                style: ButtonStyle.Danger,
+                row: leaveRow);
         }
         else
         {
             cb.WithButton(
-                label:    "✖",
+                label: "✖",
                 customId: $"slot:leave:{ev.Id}",
-                style:    ButtonStyle.Danger,
-                row:      0);
+                style: ButtonStyle.Danger,
+                row: 0);
         }
 
         return cb.Build();
     }
 
     /// <summary>
-    /// Devuelve los emojis únicos (unicode) de los builds del evento,
-    /// para añadirlos como reacciones al mensaje.
+    /// Devuelve emojis únicos para reacciones.
     /// </summary>
-    public static IEnumerable<string> GetSlotEmojis(GuildEvent ev)
+    public static IEnumerable<string> GetSlotEmojis(
+        GuildEvent ev)
         => ev.BuildGroup?.Slots
                .Where(s => !string.IsNullOrWhiteSpace(s.Emoji))
                .Select(s => s.Emoji!)
                .Distinct()
            ?? [];
+
+    // ─────────────────────────────────────────────────────────────
+    // Embed Sections
+    // ─────────────────────────────────────────────────────────────
+
+    private static void AddStatusField(
+        EmbedBuilder builder,
+        GuildEvent ev)
+    {
+        var statusText = GetEventStatusText(ev);
+
+        builder.AddField(
+            "📌 Estado",
+            statusText,
+            inline: true);
+    }
+
+    private static void AddScheduleField(
+        EmbedBuilder builder,
+        GuildEvent ev)
+    {
+        if (ev.ScheduledAt is not { } dt)
+            return;
+
+        var utc = DateTime.SpecifyKind(
+            dt,
+            DateTimeKind.Utc);
+
+        var unix = new DateTimeOffset(utc)
+            .ToUnixTimeSeconds();
+
+        builder.AddField(
+            "🕐 Horario",
+            $"🌍 **Albion (UTC)**\n" +
+            $"`{utc:dddd HH:mm} UTC`\n\n" +
+            $"👤 **Tu hora local**\n" +
+            $"<t:{unix}:F>\n\n" +
+            $"⏳ **Comienza**\n" +
+            $"<t:{unix}:R>",
+            inline: false);
+    }
+
+    private static void AddCompositionField(
+        EmbedBuilder builder,
+        GuildEvent ev,
+        IReadOnlyList<EventParticipant> participants)
+    {
+        if (ev.BuildGroup?.Slots is not { Count: > 0 } slots)
+            return;
+
+        var orderedSlots = slots
+            .OrderBy(s => s.SortOrder)
+            .ToList();
+
+        var totalCurrent = participants.Count;
+        var totalMax = orderedSlots.Sum(
+            s => s.Quantity);
+
+        var lines = orderedSlots.Select(slot =>
+        {
+            var members = participants
+                .Where(p => p.BuildId == slot.BuildId)
+                .ToList();
+
+            var emoji = slot.Emoji ?? "▪️";
+            var name = slot.Build?.Name ?? "Sin nombre";
+
+            var mentions = members.Count > 0
+                ? $"\n└ {string.Join(", ",
+                    members.Select(p =>
+                        $"<@{p.DiscordUserId}>"))}"
+                : "";
+
+            return
+                $"{emoji} **{name}** " +
+                $"`{members.Count}/{slot.Quantity}`" +
+                mentions;
+        });
+
+        builder.AddField(
+            $"⚔️ Composición ({totalCurrent}/{totalMax})",
+            string.Join("\n\n", lines),
+            inline: false);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // State visuals
+    // ─────────────────────────────────────────────────────────────
+
+    private static Color GetEventColor(GuildEvent ev) => ev.Status switch
+    {
+        EventStatus.Cancelled   => new Color(ColorRed),
+        EventStatus.Closed      => new Color(ColorGray),
+        EventStatus.Preparation => new Color(ColorYellow),
+        EventStatus.Running     => new Color(ColorGreen),
+        EventStatus.Paused      => new Color(ColorOrange),
+        EventStatus.Finished    => new Color(ColorBlue),
+        _                       => new Color(ColorBlue),
+    };
+
+    private static string GetEventStatusText(GuildEvent ev) => ev.Status switch
+    {
+        EventStatus.Cancelled   => "❌ **Cancelado**",
+        EventStatus.Closed      => "✅ **Cerrado**",
+        EventStatus.Preparation => "🟡 **Preparación**",
+        EventStatus.Running     => "🟢 **En progreso**",
+        EventStatus.Paused      => "🟠 **Pausado**",
+        EventStatus.Finished    => "🔵 **Listo para cerrar**",
+        _                       => "⚪ **Plantilla**",
+    };
 }
