@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>GuildEvent — State Machine Demo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #1a1a2e;
+    color: #e0e0e0;
+    font-family: 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .card {
+    background: #16213e;
+    border: 1px solid #0f3460;
+    border-radius: 16px;
+    padding: 32px;
+    width: 480px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+
+  h2 {
+    font-size: 1.1rem;
+    color: #8892b0;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-bottom: 24px;
+  }
+
+  /* ── State Badge ──────────────────────────────── */
+  .state-block {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+  }
+
+  /* State colors */
+  .s-draft       { background: #2a2a3e; color: #8892b0; }
+  .s-draft .dot  { background: #8892b0; }
+
+  .s-preparation       { background: #1a3a5e; color: #64b5f6; }
+  .s-preparation .dot  { background: #64b5f6; animation: pulse 1.4s infinite; }
+
+  .s-running       { background: #1a3e2a; color: #66bb6a; }
+  .s-running .dot  { background: #66bb6a; animation: pulse 1s infinite; }
+
+  .s-paused       { background: #3e3a1a; color: #ffca28; }
+  .s-paused .dot  { background: #ffca28; }
+
+  .s-finished       { background: #2e1a5e; color: #ce93d8; }
+  .s-finished .dot  { background: #ce93d8; }
+
+  .s-closed       { background: #1a2e1a; color: #a5d6a7; }
+  .s-closed .dot  { background: #a5d6a7; }
+
+  .s-cancelled       { background: #3e1a1a; color: #ef9a9a; }
+  .s-cancelled .dot  { background: #ef9a9a; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .sub-label {
+    font-size: 0.75rem;
+    color: #8892b0;
+    margin-bottom: 20px;
+  }
+
+  /* ── Timer ────────────────────────────────────── */
+  .timer-block {
+    background: #0d1b2e;
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+    margin-bottom: 20px;
+    display: none;
+  }
+
+  .timer-block.visible { display: block; }
+
+  .timer-value {
+    font-size: 2.4rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+  }
+
+  .running-color  { color: #66bb6a; }
+  .paused-color   { color: #ffca28; }
+  .finished-color { color: #ce93d8; }
+
+  .timer-label {
+    font-size: 0.72rem;
+    color: #8892b0;
+    margin-top: 4px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  /* ── Snapshot ─────────────────────────────────── */
+  .snapshot {
+    background: #2a1a1a;
+    border: 1px solid #5e2a2a;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+    font-size: 0.82rem;
+    display: none;
+  }
+
+  .snapshot.visible { display: block; }
+
+  .snapshot-title {
+    color: #ef9a9a;
+    font-weight: 600;
+    margin-bottom: 8px;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .snapshot-row {
+    display: flex;
+    justify-content: space-between;
+    color: #ccc;
+    margin-bottom: 4px;
+  }
+
+  .snapshot-row span:first-child { color: #8892b0; }
+
+  /* ── Participants (Preparation phase) ─────────── */
+  .participants {
+    background: #0d1b2e;
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 20px;
+    display: none;
+  }
+
+  .participants.visible { display: block; }
+
+  .participants-title {
+    font-size: 0.75rem;
+    color: #8892b0;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 10px;
+  }
+
+  .participant-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .participant {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #16213e;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 0.82rem;
+  }
+
+  .participant .name { color: #90caf9; }
+  .participant .build { color: #80cbc4; font-size: 0.75rem; }
+
+  .add-participant {
+    background: none;
+    border: 1px dashed #0f3460;
+    border-radius: 6px;
+    color: #8892b0;
+    cursor: pointer;
+    padding: 6px;
+    width: 100%;
+    font-size: 0.8rem;
+    margin-top: 6px;
+    transition: border-color 0.2s, color 0.2s;
+  }
+
+  .add-participant:hover {
+    border-color: #64b5f6;
+    color: #64b5f6;
+  }
+
+  /* ── Buttons ──────────────────────────────────── */
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .btn {
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-size: 0.88rem;
+    font-weight: 600;
+    transition: opacity 0.15s, transform 0.1s;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .btn-primary   { background: #1565c0; color: #fff; }
+  .btn-success   { background: #2e7d32; color: #fff; }
+  .btn-warning   { background: #f57f17; color: #fff; }
+  .btn-purple    { background: #6a1b9a; color: #fff; }
+  .btn-close     { background: #1b5e20; color: #fff; }
+  .btn-danger    { background: #b71c1c; color: #fff; }
+  .btn-secondary { background: #1e2a3a; color: #8892b0; border: 1px solid #0f3460; }
+
+  .btn-row {
+    display: flex;
+    gap: 8px;
+  }
+
+  .btn-row .btn { flex: 1; }
+
+  /* ── Flow diagram ─────────────────────────────── */
+  .flow {
+    margin-top: 28px;
+    padding-top: 20px;
+    border-top: 1px solid #0f3460;
+  }
+
+  .flow-title {
+    font-size: 0.72rem;
+    color: #8892b0;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 12px;
+  }
+
+  .flow-nodes {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .flow-node {
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    opacity: 0.4;
+    transition: opacity 0.3s;
+  }
+
+  .flow-node.active { opacity: 1; }
+  .flow-arrow { color: #0f3460; font-size: 0.9rem; }
+
+  .fn-draft       { background: #2a2a3e; color: #8892b0; }
+  .fn-preparation { background: #1a3a5e; color: #64b5f6; }
+  .fn-running     { background: #1a3e2a; color: #66bb6a; }
+  .fn-paused      { background: #3e3a1a; color: #ffca28; }
+  .fn-finished    { background: #2e1a5e; color: #ce93d8; }
+  .fn-closed      { background: #1a2e1a; color: #a5d6a7; }
+  .fn-cancelled   { background: #3e1a1a; color: #ef9a9a; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>Guild Event</h2>
+
+  <div class="state-block">
+    <div class="badge" id="stateBadge">
+      <div class="dot"></div>
+      <span id="stateLabel">Draft</span>
+    </div>
+  </div>
+  <div class="sub-label" id="subLabel">Plantilla — lista para activar</div>
+
+  <!-- Timer (Running / Paused / Finished) -->
+  <div class="timer-block" id="timerBlock">
+    <div class="timer-value" id="timerValue">00:00:00</div>
+    <div class="timer-label" id="timerLabel">tiempo transcurrido</div>
+  </div>
+
+  <!-- Participants (Preparation) -->
+  <div class="participants" id="participantsBlock">
+    <div class="participants-title">Participantes inscritos</div>
+    <div class="participant-list" id="participantList"></div>
+    <button class="add-participant" onclick="addParticipant()">+ Agregar participante (demo)</button>
+  </div>
+
+  <!-- Cancelled snapshot -->
+  <div class="snapshot" id="snapshotBlock">
+    <div class="snapshot-title">Snapshot de cancelación</div>
+    <div class="snapshot-row">
+      <span>Estado previo</span>
+      <span id="snapPrevState">—</span>
+    </div>
+    <div class="snapshot-row">
+      <span>Tiempo transcurrido</span>
+      <span id="snapElapsed">—</span>
+    </div>
+    <div class="snapshot-row">
+      <span>Participantes</span>
+      <span id="snapParticipants">—</span>
+    </div>
+  </div>
+
+  <!-- Action buttons -->
+  <div class="actions" id="actions"></div>
+
+  <!-- Mini flow diagram -->
+  <div class="flow">
+    <div class="flow-title">Flujo de estado</div>
+    <div class="flow-nodes">
+      <div class="flow-node fn-draft" id="fn-Draft">Draft</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node fn-preparation" id="fn-Preparation">Preparation</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node fn-running" id="fn-Running">Running</div>
+      <div class="flow-arrow">↔</div>
+      <div class="flow-node fn-paused" id="fn-Paused">Paused</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node fn-finished" id="fn-Finished">Finished</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node fn-closed" id="fn-Closed">Closed</div>
+    </div>
+    <div class="flow-nodes" style="margin-top:6px">
+      <div class="flow-node fn-cancelled" id="fn-Cancelled">Cancelled (any)</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State Machine ──────────────────────────────────────────────────────────
+
+const States = {
+  Draft:       'Draft',
+  Preparation: 'Preparation',
+  Running:     'Running',
+  Paused:      'Paused',
+  Finished:    'Finished',
+  Closed:      'Closed',
+  Cancelled:   'Cancelled',
+};
+
+const stateConfig = {
+  Draft:       { label: 'Draft',       sub: 'Plantilla — lista para activar',        cls: 's-draft'       },
+  Preparation: { label: 'Preparation', sub: 'Open › esperando suscripciones de roles', cls: 's-preparation' },
+  Running:     { label: 'Running',     sub: 'Open › InProgress — cronómetro activo',  cls: 's-running'     },
+  Paused:      { label: 'Paused',      sub: 'Open › InProgress — cronómetro pausado', cls: 's-paused'      },
+  Finished:    { label: 'Finished',    sub: 'Open › InProgress — listo para cerrar',  cls: 's-finished'    },
+  Closed:      { label: 'Closed',      sub: 'Evento finalizado y cerrado ✓',          cls: 's-closed'      },
+  Cancelled:   { label: 'Cancelled',   sub: 'Evento cancelado — snapshot guardado',   cls: 's-cancelled'   },
+};
+
+let state          = States.Draft;
+let elapsed        = 0;      // seconds accumulated
+let timerInterval  = null;
+let participants   = [];
+let cancelSnapshot = null;
+
+const DEMO_BUILDS  = ['Tank', 'DPS', 'Healer', 'Support', 'Scout'];
+const DEMO_NAMES   = ['Zeraxis', 'Luneth', 'Draven', 'Solara', 'Kael', 'Myrith'];
+let   nameIdx      = 0;
+
+// ── Transitions ────────────────────────────────────────────────────────────
+
+function activate() {
+  state = States.Preparation;
+  render();
+}
+
+function closePeparation() {
+  state = States.Running;
+  startTimer();
+  render();
+}
+
+function pause() {
+  stopTimer();
+  state = States.Paused;
+  render();
+}
+
+function resume() {
+  state = States.Running;
+  startTimer();
+  render();
+}
+
+function endInProgress() {
+  stopTimer();
+  state = States.Finished;
+  render();
+}
+
+function closeEvent() {
+  state = States.Closed;
+  render();
+}
+
+function cancel() {
+  stopTimer();
+  cancelSnapshot = {
+    prevState:    stateConfig[state].label,
+    elapsed:      elapsed,
+    participants: participants.length,
+  };
+  state = States.Cancelled;
+  render();
+}
+
+// ── Timer ──────────────────────────────────────────────────────────────────
+
+function startTimer() {
+  timerInterval = setInterval(() => {
+    elapsed++;
+    document.getElementById('timerValue').textContent = formatTime(elapsed);
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+}
+
+function formatTime(s) {
+  const h = String(Math.floor(s / 3600)).padStart(2, '0');
+  const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const sec = String(s % 60).padStart(2, '0');
+  return `${h}:${m}:${sec}`;
+}
+
+// ── Participants (demo) ────────────────────────────────────────────────────
+
+function addParticipant() {
+  if (state !== States.Preparation) return;
+  const name  = DEMO_NAMES[nameIdx % DEMO_NAMES.length];
+  const build = DEMO_BUILDS[Math.floor(Math.random() * DEMO_BUILDS.length)];
+  nameIdx++;
+  participants.push({ name, build });
+  renderParticipants();
+}
+
+function renderParticipants() {
+  const list = document.getElementById('participantList');
+  list.innerHTML = participants.map(p =>
+    `<div class="participant">
+       <span class="name">⚔ ${p.name}</span>
+       <span class="build">${p.build}</span>
+     </div>`
+  ).join('');
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+
+function render() {
+  const cfg = stateConfig[state];
+
+  // Badge
+  const badge = document.getElementById('stateBadge');
+  badge.className = `badge ${cfg.cls}`;
+  document.getElementById('stateLabel').textContent = cfg.label;
+  document.getElementById('subLabel').textContent   = cfg.sub;
+
+  // Timer visibility & color
+  const timerBlock = document.getElementById('timerBlock');
+  const timerValue = document.getElementById('timerValue');
+  const timerLabel = document.getElementById('timerLabel');
+  const showTimer  = [States.Running, States.Paused, States.Finished].includes(state);
+  timerBlock.classList.toggle('visible', showTimer);
+  if (showTimer) {
+    timerValue.textContent = formatTime(elapsed);
+    if (state === States.Running) {
+      timerValue.className = 'timer-value running-color';
+      timerLabel.textContent = 'cronómetro — activo';
+    } else if (state === States.Paused) {
+      timerValue.className = 'timer-value paused-color';
+      timerLabel.textContent = 'cronómetro — pausado';
+    } else {
+      timerValue.className = 'timer-value finished-color';
+      timerLabel.textContent = 'tiempo total del evento';
+    }
+  }
+
+  // Participants block
+  const pb = document.getElementById('participantsBlock');
+  pb.classList.toggle('visible', state === States.Preparation);
+  if (state === States.Preparation) renderParticipants();
+
+  // Snapshot block
+  const sb = document.getElementById('snapshotBlock');
+  sb.classList.toggle('visible', state === States.Cancelled && cancelSnapshot !== null);
+  if (cancelSnapshot) {
+    document.getElementById('snapPrevState').textContent    = cancelSnapshot.prevState;
+    document.getElementById('snapElapsed').textContent      =
+      cancelSnapshot.elapsed > 0 ? formatTime(cancelSnapshot.elapsed) : '—';
+    document.getElementById('snapParticipants').textContent = cancelSnapshot.participants;
+  }
+
+  // Buttons
+  renderButtons();
+
+  // Flow nodes
+  Object.keys(States).forEach(s => {
+    const el = document.getElementById(`fn-${s}`);
+    if (el) el.classList.toggle('active', s === state);
+  });
+}
+
+function renderButtons() {
+  const container = document.getElementById('actions');
+  container.innerHTML = '';
+
+  const add = (label, cls, fn, row) => {
+    if (!row) {
+      const btn = document.createElement('button');
+      btn.className = `btn ${cls}`;
+      btn.textContent = label;
+      btn.onclick = fn;
+      container.appendChild(btn);
+    }
+    return { label, cls, fn };
+  };
+
+  switch (state) {
+    case States.Draft:
+      add('Activar evento', 'btn-primary', activate);
+      break;
+
+    case States.Preparation:
+      add('Cerrar preparación → InProgress', 'btn-success', closePeparation);
+      add('Cancelar evento', 'btn-danger', cancel);
+      break;
+
+    case States.Running: {
+      const row = document.createElement('div');
+      row.className = 'btn-row';
+      const b1 = document.createElement('button');
+      b1.className = 'btn btn-warning'; b1.textContent = 'Pausar'; b1.onclick = pause;
+      const b2 = document.createElement('button');
+      b2.className = 'btn btn-purple'; b2.textContent = 'Finalizar InProgress'; b2.onclick = endInProgress;
+      row.append(b1, b2);
+      container.appendChild(row);
+      add('Cancelar evento', 'btn-danger', cancel);
+      break;
+    }
+
+    case States.Paused: {
+      const row = document.createElement('div');
+      row.className = 'btn-row';
+      const b1 = document.createElement('button');
+      b1.className = 'btn btn-success'; b1.textContent = 'Reanudar'; b1.onclick = resume;
+      const b2 = document.createElement('button');
+      b2.className = 'btn btn-purple'; b2.textContent = 'Finalizar InProgress'; b2.onclick = endInProgress;
+      row.append(b1, b2);
+      container.appendChild(row);
+      add('Cancelar evento', 'btn-danger', cancel);
+      break;
+    }
+
+    case States.Finished:
+      add('Cerrar evento → Closed', 'btn-close', closeEvent);
+      add('Cancelar evento', 'btn-danger', cancel);
+      break;
+
+    case States.Closed:
+    case States.Cancelled:
+      const info = document.createElement('div');
+      info.style.cssText = 'text-align:center;color:#8892b0;font-size:0.8rem;padding:8px';
+      info.textContent = state === States.Closed
+        ? 'Estado terminal — evento guardado en historial'
+        : 'Estado terminal — snapshot preservado';
+      container.appendChild(info);
+      break;
+  }
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+
+render();
+</script>
+</body>
+</html>

@@ -52,6 +52,20 @@ public class EventsDbContext : DbContext
             b.Property(x => x.DiscordMessageId).IsRequired(false);
             b.Property(x => x.DiscordChannelId).IsRequired(false);
             b.Ignore(x => x.IsPublished);
+            b.Property(x => x.InProgressStartedAt).IsRequired(false);
+            b.Property(x => x.ElapsedBeforePause)
+             .HasDefaultValue(TimeSpan.Zero)
+             .HasConversion(
+                 v => v.ToString("c"),
+                 v => TimeSpan.Parse(v));
+            b.Property(x => x.CancelledFromStatus)
+             .HasConversion<int?>()
+             .IsRequired(false);
+            b.Property(x => x.CancelledElapsedTime)
+             .IsRequired(false)
+             .HasConversion(
+                 v => v.HasValue ? v.Value.ToString("c") : null,
+                 v => v != null ? TimeSpan.Parse(v) : (TimeSpan?)null);
             b.HasOne(x => x.BuildGroup)
              .WithMany()
              .HasForeignKey(x => x.BuildGroupId)
