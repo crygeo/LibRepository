@@ -33,6 +33,12 @@ public sealed class DiscordBotService : IAsyncDisposable
     /// <summary>Disparado cuando el gateway emite Ready y los datos de guild están disponibles.</summary>
     public event Action? Ready;
 
+    /// <summary>
+    /// Disparado cuando ocurre un error en un handler de fondo (reacciones, botones, embed).
+    /// El mensaje es legible para el usuario. Suscriptores deben marshalear al hilo UI si es necesario.
+    /// </summary>
+    public event Action<string>? ErrorOccurred;
+
     /// <summary>True si el bot ha recibido el evento Ready (guilds cargados).</summary>
     public bool IsReady => _ready;
 
@@ -260,6 +266,23 @@ public sealed class DiscordBotService : IAsyncDisposable
         int                    eventId,
         int                    slotId)
     {
+        try
+        {
+            await HandleButtonJoinCoreAsync(component, eventId, slotId);
+        }
+        catch (Exception ex)
+        {
+            NotifyError($"Error al procesar inscripción en evento {eventId}.", ex);
+            try { await component.RespondAsync("Ocurrió un error interno. Inténtalo de nuevo.", ephemeral: true); }
+            catch { /* interacción ya respondida — ignorar */ }
+        }
+    }
+
+    private async Task HandleButtonJoinCoreAsync(
+        SocketMessageComponent component,
+        int                    eventId,
+        int                    slotId)
+    {
         await using var db = await _factory.CreateDbContextAsync();
 
         var ev = await db.GuildEvents
@@ -341,6 +364,22 @@ public sealed class DiscordBotService : IAsyncDisposable
         SocketMessageComponent component,
         int                    eventId)
     {
+        try
+        {
+            await HandleButtonLeaveCoreAsync(component, eventId);
+        }
+        catch (Exception ex)
+        {
+            NotifyError($"Error al procesar baja en evento {eventId}.", ex);
+            try { await component.RespondAsync("Ocurrió un error interno. Inténtalo de nuevo.", ephemeral: true); }
+            catch { /* interacción ya respondida — ignorar */ }
+        }
+    }
+
+    private async Task HandleButtonLeaveCoreAsync(
+        SocketMessageComponent component,
+        int                    eventId)
+    {
         await using var db = await _factory.CreateDbContextAsync();
 
         var ev = await db.GuildEvents
@@ -382,6 +421,18 @@ public sealed class DiscordBotService : IAsyncDisposable
     }
 
     private async Task HandleReaction(SocketReaction reaction, bool added)
+    {
+        try
+        {
+            await HandleReactionCoreAsync(reaction, added);
+        }
+        catch (Exception ex)
+        {
+            NotifyError("Error al procesar reacción de Discord.", ex);
+        }
+    }
+
+    private async Task HandleReactionCoreAsync(SocketReaction reaction, bool added)
     {
         await using var db = await _factory.CreateDbContextAsync();
 
@@ -495,19 +546,27 @@ public sealed class DiscordBotService : IAsyncDisposable
     {
         if (ev.DiscordMessageId is null || ev.DiscordChannelId is null) return;
 
-        var participants = await db.EventParticipants
-            .Where(p => p.EventId == ev.Id)
-            .ToListAsync();
-
-        if (await _client!.GetChannelAsync(ev.DiscordChannelId.Value) is not ITextChannel ch) return;
-        if (await ch.GetMessageAsync(ev.DiscordMessageId.Value) is not IUserMessage msg) return;
-
-        await msg.ModifyAsync(p =>
+        try
         {
-            p.Embed = EventEmbedHelper.Build(ev, participants, InteractionMode);
-            if (InteractionMode == DiscordInteractionMode.Buttons)
-                p.Components = EventEmbedHelper.BuildComponents(ev, participants);
-        });
+            var participants = await db.EventParticipants
+                .Where(p => p.EventId == ev.Id)
+                .ToListAsync();
+
+            if (await _client!.GetChannelAsync(ev.DiscordChannelId.Value) is not ITextChannel ch) return;
+            if (await ch.GetMessageAsync(ev.DiscordMessageId.Value) is not IUserMessage msg) return;
+
+            await msg.ModifyAsync(p =>
+            {
+                p.Embed = EventEmbedHelper.Build(ev, participants, InteractionMode);
+                if (InteractionMode == DiscordInteractionMode.Buttons)
+                    p.Components = EventEmbedHelper.BuildComponents(ev, participants);
+            });
+        }
+        catch (Exception ex)
+        {
+            // Fallo silencioso en la UI de Discord — solo log, no notificar al usuario.
+            Console.Error.WriteLine($"[DiscordBot] RefreshEmbedAsync falló para evento {ev.Id}: {ex.Message}");
+        }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -522,6 +581,19 @@ public sealed class DiscordBotService : IAsyncDisposable
     {
         StatusText = text;
         StatusChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Registra el error en consola y notifica a los suscriptores de <see cref="ErrorOccurred"/>.
+    /// Siempre seguro de llamar desde cualquier hilo.
+    /// </summary>
+    private void NotifyError(string userMessage, Exception? ex = null)
+    {
+        Console.Error.WriteLine(ex is not null
+            ? $"[DiscordBot] {userMessage} — {ex}"
+            : $"[DiscordBot] {userMessage}");
+
+        ErrorOccurred?.Invoke(userMessage);
     }
 
     public async ValueTask DisposeAsync() => await StopAsync();
