@@ -65,7 +65,21 @@ public class BuildService
     public async Task DeleteBuildAsync(int id)
     {
         await using var db = await _factory.CreateDbContextAsync();
-        await db.Builds.Where(b => b.Id == id).ExecuteDeleteAsync();
+
+        // BuildGroupSlot.BuildId es RESTRICT — hay que eliminar los slots primero
+        await db.BuildGroupSlots
+            .Where(s => s.BuildId == id)
+            .ExecuteDeleteAsync();
+
+        // EventParticipant.BuildId es SetNull — lo hacemos explícito porque
+        // ExecuteDeleteAsync no activa el cascade de EF Core
+        await db.EventParticipants
+            .Where(p => p.BuildId == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.BuildId, (int?)null));
+
+        await db.Builds
+            .Where(b => b.Id == id)
+            .ExecuteDeleteAsync();
     }
 
     // ── BuildGroups ──────────────────────────────────────────────────────────
