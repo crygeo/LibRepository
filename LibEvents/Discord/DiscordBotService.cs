@@ -574,7 +574,7 @@ public sealed class DiscordBotService : IAsyncDisposable
     private void EnsureConnected()
     {
         if (_client is null || !IsConnected)
-            throw new InvalidOperationException("El bot de Discord no está conectado.");
+            NotifyError("El bot de Discord no está conectado.");
     }
 
     private void SetStatus(string text)
