@@ -19,14 +19,23 @@ public static class EmojiService
 
     // ── Public API ────────────────────────────────────────────────────────────
 
+    private static readonly object _warmupLock = new();
+    private static Task?           _warmupTask;
+
     /// <summary>
-    /// Call once at app startup (background thread) to pre-build all lazy caches.
+    /// Starts building all lazy caches on a background thread.
+    /// Awaiting the returned Task guarantees the caches are ready.
+    /// Safe to call multiple times — work only runs once.
     /// </summary>
-    public static void Warmup() => Task.Run(() =>
+    public static Task WarmupAsync()
     {
-        _ = ByCategory;   // triggers _catalog + _byCategory
-        Search("a");      // triggers _index
-    });
+        lock (_warmupLock)
+            return _warmupTask ??= Task.Run(() =>
+            {
+                _ = ByCategory;    // triggers _catalog + _byCategory
+                _ = _index.Value;  // triggers _index (the heavy one)
+            });
+    }
 
     public static IReadOnlyList<EmojiItem> All => _catalog.Value;
 
