@@ -31,8 +31,15 @@ public static class EventEmbedHelper
         // Fecha/hora
         if (ev.ScheduledAt is { } dt)
         {
-            var unix = new DateTimeOffset(dt, TimeSpan.Zero).ToUnixTimeSeconds();
-            builder.AddField("🕐  Hora (UTC)", $"<t:{unix}:F>", inline: false);
+            var utc = DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+            var unix = new DateTimeOffset(utc).ToUnixTimeSeconds();
+
+            builder.AddField(
+                "🕐 Hora del evento",
+                $"🌍 **Albion (UTC):** `{utc:HH:mm}`\n" +
+                $"👤 **Tu hora local:** <t:{unix}:F>\n" +
+                $"⏳ <t:{unix}:R>",
+                inline: false);
         }
 
         // Composición con conteo de confirmados
@@ -46,7 +53,7 @@ public static class EventEmbedHelper
                     var emoji     = s.Emoji ?? "▪️";
                     var name      = s.Build?.Name ?? "—";
                     var names     = members.Count > 0
-                        ? "  —  " + string.Join(", ", members.Select(p => "@" + p.DiscordUsername))
+                        ? "  —  " + string.Join(", ", members.Select(p => $"<@{p.DiscordUserId}>"))
                         : "";
                     return $"{emoji}  **{name}**  —  {members.Count}/{s.Quantity}{names}";
                 });

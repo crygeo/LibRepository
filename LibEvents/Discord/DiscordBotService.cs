@@ -152,7 +152,8 @@ public sealed class DiscordBotService : IAsyncDisposable
             message = await channel.SendMessageAsync(
                 text:       "@everyone",
                 embed:      embed,
-                components: components);
+                components: components,
+                allowedMentions: AllowedMentions.All);
         }
         else
         {
@@ -305,11 +306,17 @@ public sealed class DiscordBotService : IAsyncDisposable
         if (existing is not null)
             db.EventParticipants.Remove(existing);
 
+        // Resolve server nickname (requires SocketGuildUser; falls back to null if not cached).
+        var guildUser = component.Channel is SocketGuildChannel gc
+            ? gc.Guild.GetUser(component.User.Id)
+            : null;
+
         db.EventParticipants.Add(new EventParticipant
         {
             EventId         = eventId,
             DiscordUserId   = component.User.Id,
             DiscordUsername = component.User.Username,
+            DiscordNickname = guildUser?.Nickname,
             BuildId         = slot.BuildId,
             JoinedAt        = DateTime.UtcNow,
         });
@@ -447,11 +454,18 @@ public sealed class DiscordBotService : IAsyncDisposable
                 ? reaction.User.Value.Username
                 : reaction.UserId.ToString();
 
+            // Resolve server nickname for historical tracking.
+            var guildCh  = ev.DiscordChannelId.HasValue
+                ? _client!.GetChannel(ev.DiscordChannelId.Value) as SocketGuildChannel
+                : null;
+            var nickname = guildCh?.Guild.GetUser(reaction.UserId)?.Nickname;
+
             db.EventParticipants.Add(new EventParticipant
             {
                 EventId         = ev.Id,
                 DiscordUserId   = reaction.UserId,
                 DiscordUsername = username,
+                DiscordNickname = nickname,
                 BuildId         = buildId,
                 JoinedAt        = DateTime.UtcNow,
             });
