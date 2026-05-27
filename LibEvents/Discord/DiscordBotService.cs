@@ -186,6 +186,68 @@ public sealed class DiscordBotService : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Edita el embed a "En curso": quita composición y botones.
+    /// Llamar justo después de Preparation → Running.
+    /// </summary>
+    public async Task UpdateEmbedToRunningAsync(GuildEvent ev)
+    {
+        if (!ev.IsPublished || ev.DiscordChannelId is null) return;
+        if (_client is null || !IsConnected) return;
+
+        try
+        {
+            await using var db = await _factory.CreateDbContextAsync();
+            var participants = await db.EventParticipants
+                .Where(p => p.EventId == ev.Id)
+                .ToListAsync();
+
+            if (await _client.GetChannelAsync(ev.DiscordChannelId.Value) is not ITextChannel ch) return;
+            if (await ch.GetMessageAsync(ev.DiscordMessageId!.Value) is not IUserMessage msg) return;
+
+            await msg.ModifyAsync(p =>
+            {
+                p.Embed      = EventEmbedHelper.Build(ev, participants, InteractionMode);
+                p.Components = new ComponentBuilder().Build();
+            });
+        }
+        catch (Exception ex)
+        {
+            NotifyError($"Error al actualizar embed a En Curso (evento {ev.Id}).", ex);
+        }
+    }
+
+    /// <summary>
+    /// Edita el embed al resumen final: duración, descripción, participantes.
+    /// El embed permanece visible hasta que CloseEvent lo elimine.
+    /// Llamar justo después de Running/Paused → Finished.
+    /// </summary>
+    public async Task UpdateEmbedToFinishedAsync(GuildEvent ev)
+    {
+        if (!ev.IsPublished || ev.DiscordChannelId is null) return;
+        if (_client is null || !IsConnected) return;
+
+        try
+        {
+            await using var db = await _factory.CreateDbContextAsync();
+            var participantCount = await db.EventParticipants
+                .CountAsync(p => p.EventId == ev.Id);
+
+            if (await _client.GetChannelAsync(ev.DiscordChannelId.Value) is not ITextChannel ch) return;
+            if (await ch.GetMessageAsync(ev.DiscordMessageId!.Value) is not IUserMessage msg) return;
+
+            await msg.ModifyAsync(p =>
+            {
+                p.Embed      = EventEmbedHelper.BuildFinishedSummary(ev, participantCount);
+                p.Components = new ComponentBuilder().Build();
+            });
+        }
+        catch (Exception ex)
+        {
+            NotifyError($"Error al actualizar embed a Finalizado (evento {ev.Id}).", ex);
+        }
+    }
+
     /// <summary>Elimina el mensaje del canal y limpia los IDs del evento.</summary>
     public async Task UnpublishEventAsync(GuildEvent ev)
     {

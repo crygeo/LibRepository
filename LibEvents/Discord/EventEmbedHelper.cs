@@ -31,26 +31,53 @@ public static class EventEmbedHelper
     {
         var participantList = participants.ToList();
 
+        var inscriptionOpen = ev.Status == EventStatus.Preparation;
+
+        var footer = inscriptionOpen
+            ? (mode == DiscordInteractionMode.Buttons
+                ? "🎮 Usa los botones para inscribirte"
+                : "🎮 Reacciona con el emoji de tu rol")
+            : "🔒 Las inscripciones están cerradas";
+
         var builder = new EmbedBuilder()
             .WithTitle($"📅 {ev.Name}")
             .WithColor(GetEventColor(ev))
             .WithCurrentTimestamp()
-            .WithFooter(
-                mode == DiscordInteractionMode.Buttons
-                    ? "🎮 Usa los botones para inscribirte"
-                    : "🎮 Reacciona con el emoji de tu rol");
+            .WithFooter(footer);
 
-        // Descripción
         if (!string.IsNullOrWhiteSpace(ev.Description))
-        {
-            builder.WithDescription(
-                $"{ev.Description}\n" +
-                "━━━━━━━━━━━━━━━━━━");
-        }
+            builder.WithDescription($"{ev.Description}\n━━━━━━━━━━━━━━━━━━");
 
         AddStatusField(builder, ev);
         AddScheduleField(builder, ev);
-        AddCompositionField(builder, ev, participantList);
+
+        // Composición solo durante inscripciones abiertas
+        if (inscriptionOpen)
+            AddCompositionField(builder, ev, participantList);
+
+        return builder.Build();
+    }
+
+    /// <summary>
+    /// Embed de resumen para cuando el evento pasa a Finalizado.
+    /// Muestra duración, descripción y total de participantes.
+    /// </summary>
+    public static Embed BuildFinishedSummary(GuildEvent ev, int participantCount)
+    {
+        var elapsed = ev.ElapsedBeforePause;
+
+        var builder = new EmbedBuilder()
+            .WithTitle($"✅ {ev.Name} — Finalizado")
+            .WithColor(new Color(ColorGreen))
+            .WithCurrentTimestamp()
+            .WithFooter("Evento finalizado");
+
+        if (!string.IsNullOrWhiteSpace(ev.Description))
+            builder.WithDescription($"{ev.Description}\n━━━━━━━━━━━━━━━━━━");
+
+        builder.AddField("📌 Estado",      "🔵 **Finalizado**",                       inline: true);
+        builder.AddField("⏱️ Duración",    $"`{elapsed:hh\\:mm\\:ss}`",               inline: true);
+        builder.AddField("👥 Participantes",$"`{participantCount}`",                   inline: true);
 
         return builder.Build();
     }
@@ -64,6 +91,10 @@ public static class EventEmbedHelper
         GuildEvent ev,
         IEnumerable<EventParticipant> participants)
     {
+        // Botones solo durante Preparation; cualquier otro estado = sin botones
+        if (ev.Status != EventStatus.Preparation)
+            return new ComponentBuilder().Build();
+
         var participantList = participants.ToList();
         var cb = new ComponentBuilder();
 
