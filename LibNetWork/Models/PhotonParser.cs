@@ -295,25 +295,21 @@ public abstract class PhotonParser
 
     private SegmentedPackage GetSegmentedPackage(int startSequenceNumber, int totalLength)
     {
-        if (_pendingSegments.TryGetValue(startSequenceNumber, out SegmentedPackage? segmentedPackage))
+        // Usamos el indexador ([key] = value) en lugar de Add para evitar la excepción
+        // "duplicate key" que ocurre cuando el mismo paquete fragmentado llega dos veces
+        // (p.ej. por retransmisión) o, en versiones anteriores, cuando múltiples
+        // ProcessLoops accedían al diccionario concurrentemente.
+        if (_pendingSegments.TryGetValue(startSequenceNumber, out var existing))
         {
-            if (segmentedPackage != null && segmentedPackage.TotalLength != totalLength)
-            {
-                _pendingSegments.Remove(startSequenceNumber);
-                segmentedPackage = new SegmentedPackage(totalLength);
-                _pendingSegments.Add(startSequenceNumber, segmentedPackage);
-            }
-
-            if (segmentedPackage != null)
-            {
-                return segmentedPackage;
-            }
+            // Si el tamaño total cambió (retransmisión con frame diferente), descartar
+            // el anterior y empezar de cero con el nuevo totalLength.
+            if (existing.TotalLength == totalLength)
+                return existing;
         }
 
-        segmentedPackage = new SegmentedPackage(totalLength);
-        _pendingSegments.Add(startSequenceNumber, segmentedPackage);
-
-        return segmentedPackage;
+        var package = new SegmentedPackage(totalLength);
+        _pendingSegments[startSequenceNumber] = package;  // nunca lanza por duplicate key
+        return package;
     }
 
     private bool ReadByte(out byte value, byte[] source, ref int offset)

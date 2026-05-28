@@ -1,17 +1,16 @@
-﻿using LibAlbionProtocol.Models;
+using LibAlbionProtocol.Models;
+using LibAlbionRouting.Dispatching;
 using LibAlbionRouting.Routing;
 using LibNetWork.Interfaces;
 
 namespace LibAlbionRouting.Handlers;
 
-public class GenericRequestHandler : PacketHandler<RequestPacket>
+public class GenericRequestHandler : PacketHandler<RequestPacket>, IRequestDispatcher
 {
-    public GenericRequestRouter Router = new GenericRequestRouter();
+    public GenericRequestRouter Router { get; } = new();
 
-
-    public GenericRequestHandler()
-    {
-    }
+    public void Subscribe<TModel>(OperationCodes code, Action<TModel> handler)
+        => Router.Subscribe(code, handler);
 
     protected override Task OnHandleAsync(RequestPacket packet)
     {

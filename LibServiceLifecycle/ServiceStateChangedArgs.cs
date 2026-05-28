@@ -1,4 +1,4 @@
-namespace LibServices;
+namespace LibServiceLifecycle;
 
 
 /// <summary>Argumento del evento <see cref="IService.StateChanged"/>.</summary>

@@ -1,4 +1,4 @@
-namespace LibServices;
+namespace LibServiceLifecycle;
 
 // <summary>
 /// Se lanza cuando un servicio transiciona a <see cref="Services.ServiceState.Faulted"/>

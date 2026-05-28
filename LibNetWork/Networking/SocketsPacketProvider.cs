@@ -32,6 +32,13 @@ public class SocketsPacketProvider : PacketProvider
     public override void Start()
     {
         _stopReceiving = false;
+
+        // Un único ProcessLoop consume el Channel sin importar cuántos sockets/gateways
+        // haya. Antes se lanzaba uno por gateway, lo que producía múltiples lectores
+        // concurrentes sobre el mismo Channel → PhotonParser._pendingSegments se
+        // accedía desde varios threads simultáneamente → duplicate-key exception.
+        _ = ProcessLoop();
+
         foreach (var gateway in _gateways)
         {
             var socket = new Socket(AddressFamily.InterNetwork, SocketType.Raw, ProtocolType.IP);
@@ -39,7 +46,7 @@ public class SocketsPacketProvider : PacketProvider
             socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.HeaderIncluded, true);
 
             byte[] byTrue = { 1, 0, 0, 0 };
-            byte[] byOut = { 1, 0, 0, 0 };
+            byte[] byOut  = { 1, 0, 0, 0 };
 
             try
             {
@@ -48,29 +55,28 @@ public class SocketsPacketProvider : PacketProvider
             catch (SocketException e)
             {
                 Console.WriteLine(MethodBase.GetCurrentMethod());
-                Console.WriteLine("{message}|{socketErrorCode}", MethodBase.GetCurrentMethod()?.DeclaringType,
-                    e.SocketErrorCode);
+                Console.WriteLine("{message}|{socketErrorCode}",
+                    MethodBase.GetCurrentMethod()?.DeclaringType, e.SocketErrorCode);
                 continue;
             }
 
-            _ = ProcessLoop(socket); // Start processing loop
-            _ = ReceiveDataAsync(socket); // Start receiving data asynchronously
-
+            _ = ReceiveDataAsync(socket);
             _sockets.Add(socket);
+
             Console.WriteLine(
-                $"NetworkManager - Added Socket | AddressFamily: {socket.AddressFamily}, LocalEndPoint: {socket.LocalEndPoint}, " +
-                $"Connected: {socket.Connected}, Available: {socket.Available}, Blocking: {socket.Blocking}, IsBound: {socket.IsBound}, " +
-                $"ReceiveBufferSize: {socket.ReceiveBufferSize}, SendBufferSize: {socket.SendBufferSize}, Ttl: {socket.Ttl}");
+                $"NetworkManager - Added Socket | LocalEndPoint: {socket.LocalEndPoint}");
         }
     }
 
-    private async Task ProcessLoop(Socket socket)
+    // Un único consumer para todo el Channel — garantiza acceso single-thread
+    // a PhotonParser y a su Dictionary<int, SegmentedPackage> interno.
+    private async Task ProcessLoop()
     {
         await foreach (var packet in _channel.Reader.ReadAllAsync())
         {
             try
             {
-                ProcessReceivedData(socket, packet);
+                ProcessReceivedData(packet);
             }
             catch (Exception ex)
             {
@@ -141,7 +147,7 @@ public class SocketsPacketProvider : PacketProvider
         
     }
 
-    private void ProcessReceivedData(Socket socket, byte[] data)
+    private void ProcessReceivedData(byte[] data)
     {
         using MemoryStream buffer = new MemoryStream(data, 0, data.Length);
         using BinaryReader read = new BinaryReader(buffer);

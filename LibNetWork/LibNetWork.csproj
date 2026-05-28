@@ -1,10 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFrameworks>net10.0;net9.0</TargetFrameworks>
-		<Nullable>enable</Nullable>
+		<TargetFramework>net9.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
-		<RootNamespace>LibNetWork</RootNamespace>
+		<Nullable>enable</Nullable>
 	</PropertyGroup>
+
+	<ItemGroup>
+	  <PackageReference Include="PacketDotNet" Version="1.4.8" />
+	  <PackageReference Include="SharpPcap" Version="6.3.1" />
+	</ItemGroup>
 
 </Project>

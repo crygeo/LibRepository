@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net9.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <!--
+        LibAlbionProtocol: EventCodes, OperationCodes, packet model types.
+        LibNetWork: PacketHandler<T>, IPacketHandler, packet primitives.
+      -->
+      <ProjectReference Include="..\LibAlbionProtocol\LibAlbionProtocol.csproj" />
+      <ProjectReference Include="..\LibNetWork\LibNetWork.csproj" />
+    </ItemGroup>
+
+</Project>

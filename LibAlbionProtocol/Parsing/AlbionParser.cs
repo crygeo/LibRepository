@@ -20,6 +20,12 @@ public class AlbionParser : PhotonParser, IAlbionPacketParser
     {
         _handlers.Add(handler);
     }
+    
+    public void AddHandlers(IList<IPacketHandler> handlers)
+    {
+        foreach (var handler in handlers)
+            AddHandler(handler);
+    }
 
     // ReceivePacket ya está implementado por PhotonParser — NO la sobreescribas.
     // PhotonParser la parsea y llama a OnEvent/OnRequest/OnResponse internamente.

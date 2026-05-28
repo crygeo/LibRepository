@@ -1,8 +1,31 @@
+# ── Build output ──────────────────────────────────────────────────────────────
 bin/
 obj/
 /packages/
+artifacts/
+TestResults/
+
+# ── IDEs ──────────────────────────────────────────────────────────────────────
+.vs/
+.idea/
+*.user
 riderModule.iml
 /_ReSharper.Caches/
-.idea/
+
+# ── Superpowers / tooling local ───────────────────────────────────────────────
+.claude/
+.superpowers/
+.codex/
+graphify-out/
+.graphify_cached.json
+.graphify_python
+docs/
+mockup/
+
+# ── Git worktrees ─────────────────────────────────────────────────────────────
 .worktrees
 .worktrees/
+
+# ── Archivos de desarrollo local ──────────────────────────────────────────────
+CLAUDE.md
+AGENTS.md

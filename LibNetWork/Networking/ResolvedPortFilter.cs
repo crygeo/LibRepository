@@ -23,6 +23,21 @@ public sealed class ResolvedPortFilter : IPortFilter
     {
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _cacheTtl = cacheTtl ?? DefaultTtl;
+
+        // Pre-resolver al construir para eliminar el race condition de inicio.
+        // Sin esto, _cachedPorts arranca vacío y los primeros paquetes (que incluyen
+        // FullAchievementInfo justo al conectarse) se descartan antes de que la
+        // primera resolución async complete.
+        try
+        {
+            _cachedPorts        = _resolver.Resolve();
+            _lastResolvedTicks  = Environment.TickCount64;
+        }
+        catch
+        {
+            // Albion no está corriendo aún — cache queda vacío y
+            // la primera llamada a Matches() lo resolverá de nuevo.
+        }
     }
 
     public bool Matches(int sourcePort, int destinationPort)
